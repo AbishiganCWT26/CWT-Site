@@ -38,21 +38,25 @@
             makeElement('span', 'ins-dev-attribution', attribution),
             makeElement('span', 'ins-card-cta', 'Read preview')
         );
-        if (typeof article.coverImage === 'string' && article.coverImage.startsWith('https://')) {
-            const media = makeElement('div', 'ins-card-media', '');
-            const image = document.createElement('img');
-            image.alt = '';
-            image.loading = 'lazy';
-            image.decoding = 'async';
-            image.referrerPolicy = 'no-referrer';
-            image.addEventListener('error', () => {
-                image.addEventListener('error', () => media.remove(), { once: true });
-                image.src = './dev-cover?id=' + article.id;
-            }, { once: true });
-            media.append(image);
-            link.append(media);
-            image.src = article.coverImage;
-        }
+        const hasCover = typeof article.coverImage === 'string' && article.coverImage.startsWith('https://');
+        const media = makeElement('div', 'ins-card-media', '');
+        const image = document.createElement('img');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.referrerPolicy = 'no-referrer';
+        const sources = hasCover
+            ? [article.coverImage, './dev-cover?id=' + article.id, feed.dataset.placeholderSrc]
+            : [feed.dataset.placeholderSrc];
+        const loadCover = () => {
+            const source = sources.shift();
+            if (source) image.src = source;
+            else media.remove();
+        };
+        image.addEventListener('error', loadCover);
+        media.append(image);
+        link.append(media);
+        loadCover();
         link.append(body);
         card.append(link);
         return card;

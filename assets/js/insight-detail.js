@@ -4,17 +4,30 @@
  * No frameworks, no bundlers, no new external dependencies.
  */
 document.addEventListener('DOMContentLoaded', function () {
-    const cover = document.querySelector('.ind-dev-cover img');
+    const cover = document.querySelector('[data-insight-banner]');
     if (cover) {
-        const useFallback = () => {
-            cover.removeEventListener('error', useFallback);
-            cover.addEventListener('error', () => cover.closest('figure').remove(), { once: true });
-            cover.src = cover.dataset.fallbackSrc;
+        const sources = cover.dataset.fallbackSrc
+            ? [cover.dataset.fallbackSrc, cover.dataset.placeholderSrc]
+            : [];
+        const loadCover = () => {
+            const source = sources.shift();
+            if (source) cover.src = source;
+            else cover.remove();
         };
-        cover.addEventListener('error', useFallback);
-        if (cover.complete && cover.naturalWidth === 0) useFallback();
+        cover.addEventListener('error', loadCover);
+        if (cover.complete && cover.naturalWidth === 0) loadCover();
     }
 
+    const sectionLinks = document.querySelectorAll('.ind-editorial-toc a');
+    const markCurrentSection = () => {
+        const current = window.location.hash || '#insight-overview';
+        sectionLinks.forEach(link => {
+            if (link.hash === current) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        });
+    };
+    markCurrentSection();
+    window.addEventListener('hashchange', markCurrentSection);
 
     /* ─── Navbar scroll state ───────────────────────────────────────────────── */
     var navbar = document.querySelector('.cwt-navbar, .navbar');

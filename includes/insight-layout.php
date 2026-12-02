@@ -1,6 +1,6 @@
 <?php
 /** Build an editorial layout at render time; stored article content stays untouched. */
-function renderInsightEditorial(string $html, string $featuredUrl = '', string $title = ''): string
+function renderInsightEditorial(string $html, string $featuredUrl, string $title, array &$sectionLinks): string
 {
     if (!class_exists('DOMDocument')) return $html;
     $document = new DOMDocument('1.0', 'UTF-8');
@@ -13,6 +13,36 @@ function renderInsightEditorial(string $html, string $featuredUrl = '', string $
     }
     $root = $document->getElementById('insight-layout-root');
     if (!$loaded || !$root) return $html;
+    $xpath = new DOMXPath($document);
+    $headingNumber = 0;
+    $usedIds = [];
+    foreach ($xpath->query('.//*[self::h1 or self::h2 or self::h3]', $root) as $heading) {
+        $label = trim(preg_replace('/\s+/u', ' ', $heading->textContent) ?? '');
+        if ($label === '') continue;
+
+        $id = $heading->getAttribute('id');
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/D', $id)
+            || isset($usedIds[$id]) || $document->getElementById($id) !== $heading) {
+            do {
+                $id = 'insight-heading-' . ++$headingNumber;
+            } while ($document->getElementById($id));
+            $heading->setAttribute('id', $id);
+        }
+        $usedIds[$id] = true;
+        $sectionLinks[] = ['id' => $id, 'label' => $label, 'level' => (int) substr($heading->tagName, 1)];
+    }
+
+    // Visual-editor posts store the layout the author placed on the canvas.
+    $authored = $root->firstElementChild;
+    if ($root->childElementCount === 1 && $authored->getAttribute('data-insight-layout') === '1') {
+        $output = '';
+        foreach ($xpath->query('.//img[@data-insight-featured]', $authored) as $image) {
+            if ($featuredUrl !== '') $image->setAttribute('src', $featuredUrl);
+        }
+        foreach ($authored->childNodes as $child) $output .= $document->saveHTML($child);
+        return $output;
+    }
+
     $groups = [];
     $group = ['text' => '', 'media' => []];
     $flush = static function () use (&$groups, &$group): void {
@@ -46,7 +76,7 @@ function renderInsightEditorial(string $html, string $featuredUrl = '', string $
     $flush();
     if ($featuredUrl !== '' && $groups && !$groups[0]['media']) {
         $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
-        $groups[0]['media'][] = '<img src="' . $escape($featuredUrl) . '" alt="' . $escape($title) . '" loading="eager" fetchpriority="high" decoding="async">';
+        $groups[0]['media'][] = '<img data-insight-featured="1" src="' . $escape($featuredUrl) . '" alt="' . $escape($title) . '" loading="eager" fetchpriority="high" decoding="async">';
     }
     $output = '';
     $splitIndex = 0;

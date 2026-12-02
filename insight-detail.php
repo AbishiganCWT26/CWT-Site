@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/insight-layout.php';
 $devArticle = null;
 $devId = null;
+$sectionLinks = [];
 if (isset($_GET['dev'])) {
     $devId = filter_var($_GET['dev'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($devId === false) renderSiteError(404);
@@ -38,8 +39,13 @@ if (isset($_GET['dev'])) {
     $renderedContent = renderBlogContent($blog['content'] ?? '');
     $description = strip_tags($renderedContent);
     $readMinutes = max(1, (int) ceil(str_word_count($description) / 220));
-    $articleContent = renderInsightEditorial($renderedContent, $featuredUrl, $title);
+    $articleContent = renderInsightEditorial($renderedContent, $featuredUrl, $title, $sectionLinks);
     $articleUrl = SITE_URL . '/insight-detail?slug=' . rawurlencode($blog['slug']);
+}
+$placeholder = './assets/Images/dev-cover-placeholder.avif';
+$bannerUrl = $featuredUrl ?: ($devArticle ? $placeholder : '');
+if ($devArticle || !$sectionLinks) {
+    $sectionLinks[] = ['id' => 'insight-reading', 'label' => $devArticle ? 'Article preview' : 'Article', 'level' => 1];
 }
 $publishedAt = strtotime($published);
 $shareUrl = urlencode($articleUrl);
@@ -69,42 +75,57 @@ $shareUrl = urlencode($articleUrl);
 <?php require_once __DIR__ . '/includes/navbar.php'; ?>
 <main id="main-content" tabindex="-1">
 <article class="ind-article" itemscope itemtype="https://schema.org/Article">
-    <header class="ind-editorial-header ind-container">
-        <a href="<?= SITE_URL ?>/insights<?= $devArticle ? '#community-articles' : '' ?>" class="ind-editorial-back"><span aria-hidden="true">←</span> Back to Insights</a>
-        <div class="ind-editorial-kicker"><?= $devArticle ? 'DEV COMMUNITY PREVIEW' : 'CWT INSIGHTS' ?></div>
-        <h1 class="ind-editorial-title" itemprop="headline"><?= e($title) ?></h1>
-        <div class="ind-editorial-meta">
-            <?php if ($devArticle && !empty($devArticle['user']['name'])): ?><span>By <?= e($devArticle['user']['name']) ?></span><?php endif; ?>
-            <?php if ($publishedAt !== false): ?>
-            <time datetime="<?= e(date('Y-m-d', $publishedAt)) ?>" itemprop="datePublished"><?= e(date('F j, Y', $publishedAt)) ?></time>
-            <span aria-hidden="true">·</span>
-            <?php endif; ?>
-            <?php if ($readMinutes > 0): ?><span><?= $readMinutes ?> min read</span><?php endif; ?>
-            <?php foreach ($tags as $tag): ?><span class="ind-editorial-tag">#<?= e(ltrim($tag, '#')) ?></span><?php endforeach; ?>
+    <header class="ind-editorial-header" id="insight-overview">
+        <?php if ($bannerUrl): ?>
+            <img class="ind-editorial-banner" src="<?= e($bannerUrl) ?>" alt="" fetchpriority="high"
+                 decoding="async" referrerpolicy="no-referrer" data-insight-banner
+                 <?php if ($devArticle && $featuredUrl): ?>
+                 data-fallback-src="./dev-cover?id=<?= $devId ?>" data-placeholder-src="<?= e($placeholder) ?>"
+                 <?php endif; ?>>
+        <?php endif; ?>
+        <div class="ind-container ind-editorial-header-inner">
+            <a href="<?= SITE_URL ?>/insights<?= $devArticle ? '#community-articles' : '' ?>" class="ind-editorial-back"><span aria-hidden="true">←</span> Back to Insights</a>
+            <div class="ind-editorial-kicker"><?= $devArticle ? 'DEV COMMUNITY PREVIEW' : 'CWT INSIGHTS' ?></div>
+            <h1 class="ind-editorial-title" itemprop="headline"><?= e($title) ?></h1>
+            <div class="ind-editorial-meta">
+                <?php if ($devArticle && !empty($devArticle['user']['name'])): ?><span>By <?= e($devArticle['user']['name']) ?></span><?php endif; ?>
+                <?php if ($publishedAt !== false): ?>
+                <time datetime="<?= e(date('Y-m-d', $publishedAt)) ?>" itemprop="datePublished"><?= e(date('F j, Y', $publishedAt)) ?></time>
+                <span aria-hidden="true">·</span>
+                <?php endif; ?>
+                <?php if ($readMinutes > 0): ?><span><?= $readMinutes ?> min read</span><?php endif; ?>
+                <?php foreach ($tags as $tag): ?><span class="ind-editorial-tag">#<?= e(ltrim($tag, '#')) ?></span><?php endforeach; ?>
+            </div>
         </div>
     </header>
-    <div class="ind-container">
-        <?php if ($devArticle): ?>
-        <div class="ind-content ind-editorial-content ind-dev-preview">
-            <?php if ($featuredUrl): ?>
-                <figure class="ind-editorial-wide ind-dev-cover">
-                    <img src="<?= e($featuredUrl) ?>" alt="" decoding="async" referrerpolicy="no-referrer" itemprop="image"
-                         data-fallback-src="./dev-cover?id=<?= $devId ?>">
-                </figure>
+    <div class="ind-container ind-editorial-story">
+        <aside class="ind-editorial-sidebar">
+            <nav class="ind-editorial-toc" aria-labelledby="insight-toc-heading">
+                <span id="insight-toc-heading">In this article</span>
+                <a href="#insight-overview">Overview</a>
+                <?php foreach ($sectionLinks as $link): ?>
+                    <a href="#<?= e($link['id']) ?>" data-heading-level="<?= $link['level'] ?>"><?= e($link['label']) ?></a>
+                <?php endforeach; ?>
+                <a href="#insight-share">Share this article</a>
+            </nav>
+        </aside>
+        <div class="ind-editorial-card" id="insight-reading">
+            <?php if ($devArticle): ?>
+            <div class="ind-content ind-editorial-content ind-dev-preview">
+                <?php if ($description !== ''): ?><p><?= e($description) ?></p><?php endif; ?>
+                <a class="ind-dev-original" href="<?= e($devArticle['url']) ?>">Read full article on DEV <span aria-hidden="true">&nearr;</span></a>
+            </div>
+            <?php else: ?>
+            <div class="ind-content blog-post ind-editorial-content" itemprop="articleBody"><?= $articleContent ?></div>
             <?php endif; ?>
-            <?php if ($description !== ''): ?><p><?= e($description) ?></p><?php endif; ?>
-            <a class="ind-dev-original" href="<?= e($devArticle['url']) ?>">Read full article on DEV <span aria-hidden="true">&nearr;</span></a>
-        </div>
-        <?php else: ?>
-        <div class="ind-content blog-post ind-editorial-content" itemprop="articleBody"><?= $articleContent ?></div>
-        <?php endif; ?>
-        <div class="ind-share">
-            <span class="ind-share-label">Share this article</span>
-            <div class="ind-share-buttons">
-                <a href="https://www.linkedin.com/shareArticle?mini=true&amp;url=<?= $shareUrl ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on LinkedIn"><i class="fa-brands fa-linkedin-in" aria-hidden="true"></i><span>LinkedIn</span></a>
-                <a href="https://twitter.com/intent/tweet?url=<?= $shareUrl ?>&amp;text=<?= urlencode($title) ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on X"><i class="fa-brands fa-x-twitter" aria-hidden="true"></i><span>X</span></a>
-                <a href="https://www.facebook.com/sharer/sharer.php?u=<?= $shareUrl ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on Facebook"><i class="fa-brands fa-facebook-f" aria-hidden="true"></i><span>Facebook</span></a>
-                <button type="button" class="ind-share-btn ind-share-copy" id="indCopyLink" aria-label="Copy article link"><i class="fa-solid fa-link" aria-hidden="true"></i><span class="ind-copy-text">Copy Link</span></button>
+            <div class="ind-share" id="insight-share">
+                <span class="ind-share-label">Share this article</span>
+                <div class="ind-share-buttons">
+                    <a href="https://www.linkedin.com/shareArticle?mini=true&amp;url=<?= $shareUrl ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on LinkedIn"><i class="fa-brands fa-linkedin-in" aria-hidden="true"></i><span>LinkedIn</span></a>
+                    <a href="https://twitter.com/intent/tweet?url=<?= $shareUrl ?>&amp;text=<?= urlencode($title) ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on X"><i class="fa-brands fa-x-twitter" aria-hidden="true"></i><span>X</span></a>
+                    <a href="https://www.facebook.com/sharer/sharer.php?u=<?= $shareUrl ?>" target="_blank" rel="noopener" class="ind-share-btn" aria-label="Share on Facebook"><i class="fa-brands fa-facebook-f" aria-hidden="true"></i><span>Facebook</span></a>
+                    <button type="button" class="ind-share-btn ind-share-copy" id="indCopyLink" aria-label="Copy article link"><i class="fa-solid fa-link" aria-hidden="true"></i><span class="ind-copy-text">Copy Link</span></button>
+                </div>
             </div>
         </div>
     </div>

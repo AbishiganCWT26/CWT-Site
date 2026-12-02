@@ -172,7 +172,8 @@ $pageTitle = 'Tech Insights — Creative Web Technologies';
 
 
 <section id="community-articles" class="ins-section ins-dev" aria-labelledby="ins-dev-heading" data-dev-feed
-         data-endpoint="./dev-insights.php?v=3">
+         data-endpoint="./dev-insights.php?v=3"
+         data-placeholder-src="./assets/Images/dev-cover-placeholder.avif">
     <div class="ins-container">
         <div class="ins-sec-head">
             <h2 class="ins-sec-title" id="ins-dev-heading">From Around the Web</h2>

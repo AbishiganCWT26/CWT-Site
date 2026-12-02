@@ -1288,6 +1288,18 @@ body.ins-page ol {
 /* DEV Community feed */
 .ins-dev [hidden] { display: none; }
 
+.ins-dev .ins-card-media {
+    flex-shrink: 0;
+    aspect-ratio: auto;
+    background: none;
+}
+
+.ins-dev .ins-card-media img {
+    display: block;
+    height: auto;
+}
+
+
 .ins-dev-controls {
     display: grid;
     gap: 8px;

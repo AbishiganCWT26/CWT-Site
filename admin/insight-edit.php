@@ -13,9 +13,12 @@ if ($blogId) {
 	$stmt = $pdo->prepare("SELECT * FROM blog_details WHERE id = ?");
 	$stmt->execute([$blogId]);
 	$blog = $stmt->fetch() ?: [];
+    if (!$blog) renderSiteError(404);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrf();
+
 	$topic     = trim($_POST['topic'] ?? '');
 	$slug      = trim($_POST['slug'] ?? '');
 	$content   = $_POST['content'] ?? '';
@@ -51,7 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		exit;
 	}
 
-	try {
+	try {
+        if ($content !== ($blog['content'] ?? '')) $content = storeProjectContentImages($content, 'insights');
 		if ($blogId && !empty($blog)) {
 			$stmt = $pdo->prepare("UPDATE blog_details SET topic=?, slug=?, content=?, hashtags=?, featured_image=?, is_published=? WHERE id=?");
 			$ok = $stmt->execute([$topic, $slug, $content, $hashtags, $featuredImage, $published, $blogId]);
@@ -81,31 +85,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		}
 	} catch (Throwable $e) {
 		error_log('[insight-edit.php] ' . $e->getMessage());
-		setFlash('error', 'An error occurred while saving the post.');
+        if ($newImageUploaded) deleteUploadedFile($pdo, $featuredImage, 'insights');
+        setFlash('error', $e instanceof ProjectContentImageException ? $e->getMessage() : 'An error occurred while saving the post.');
 	}
 
-	header('Location: ' . ADMIN_URL . '/insights.php');
+	header('Location: ' . ADMIN_URL . '/insight-edit' . ($blogId ? '?id=' . $blogId : ''));
 	exit;
 }
 
 $pageTitle = $blogId ? 'Edit Post' : 'New Post';
+$savedContent = $blog['content'] ?? '';
+require_once __DIR__ . '/../includes/insight-preview.php';
+ob_start();
+renderAdminInsightCanvas($blog['topic'] ?? '', $savedContent, imgUrl($blog['featured_image'] ?? ''));
+$canvasHtml = ob_get_clean();
 include __DIR__ . '/layout_top.php';
 ?>
 
-<link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
 <link rel="stylesheet" href="<?= SITE_URL ?>/assets/css/admin-insight-edit.css?v=<?= filemtime(__DIR__ . '/../assets/css/admin-insight-edit.css') ?>">
 
 <div class="page-header">
 	<div>
 		<h1><?= $blogId ? 'Edit Post' : 'Write New Post' ?></h1>
-		<p>Use the rich text editor below to format your insight.</p>
+		<p>Click the article text to edit it. Drop an image next to a paragraph or select one to align it.</p>
 	</div>
 	<a href="insights.php" class="btn btn-secondary btn-sm">← Back to Posts</a>
 </div>
 
 <div class="admin-card">
 	<div class="admin-card-body">
-		<form id="postForm" method="POST" action="insight-edit.php<?= $blogId ? '?id='.$blogId : '' ?>" enctype="multipart/form-data">
+		<form id="postForm" method="POST" action="<?= e(ADMIN_URL . '/insight-edit' . ($blogId ? '?id=' . $blogId : '')) ?>" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
 
 			<div class="form-row">
 				<div class="form-group" style="flex:2;">
@@ -135,17 +145,40 @@ include __DIR__ . '/layout_top.php';
 
 			<div class="form-group">
 				<label class="form-label">Content <span class="req">*</span></label>
-				<div id="quillToolbar">
-					<span class="ql-formats">
-						<select class="ql-header"><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option><option selected>Normal</option></select>
-					</span>
-					<span class="ql-formats"><button class="ql-bold"></button><button class="ql-italic"></button><button class="ql-underline"></button></span>
-					<span class="ql-formats"><button class="ql-list" value="ordered"></button><button class="ql-list" value="bullet"></button></span>
-					<span class="ql-formats"><button class="ql-link"></button><button class="ql-image"></button><button class="ql-code-block"></button></span>
-					<span class="ql-formats"><button class="ql-clean"></button></span>
-				</div>
-				<div id="quillEditor"><?= $blog['content'] ?? '' ?></div>
-				<input type="hidden" name="content" id="quillContent" required>
+				<div class="insight-editor-switch" aria-label="Article editing tools" role="group">
+                    <select class="form-control" id="insightBlockFormat" aria-label="Text style">
+                        <option value="p">Paragraph</option>
+                        <option value="h1">Heading 1</option>
+                        <option value="h2">Heading 2</option>
+                        <option value="h3">Heading 3</option>
+                        <option value="pre">Code block</option>
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="bold"><strong>Bold</strong></button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="italic"><em>Italic</em></button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="underline">Underline</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="insertUnorderedList">Bullets</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="insertOrderedList">Numbered list</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-command="createLink">Link</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="insightAddImage">Add image</button>
+                    <input type="file" id="insightInlineImage" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden>
+                </div>
+                <div class="insight-editor-switch" id="insightImageTools" aria-label="Selected image" role="group" hidden>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-align="left">Align left</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-align="center">Center</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-insight-align="right">Align right</button>
+                    <label class="insight-image-size" for="insightImageWidth">
+                        Width
+                        <input type="range" id="insightImageWidth" min="10" max="100" value="100">
+                        <output id="insightImageWidthValue" for="insightImageWidth">100%</output>
+                    </label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="insightCropImage">Crop image</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="insightRemoveImage">Remove image</button>
+                </div>
+                <p class="form-hint" id="insightEditorStatus" role="status"></p>
+                <div class="insight-preview-panel">
+                    <iframe id="insightEditorFrame" title="Editable article body" sandbox="allow-same-origin" srcdoc="<?= e($canvasHtml) ?>"></iframe>
+                </div>
+                <textarea name="content" id="insightContent" hidden><?= e($savedContent) ?></textarea>
 			</div>
 
 			<div class="form-group" style="padding-top:14px;border-top:1px solid var(--border);">
@@ -160,7 +193,23 @@ include __DIR__ . '/layout_top.php';
 	</div>
 </div>
 
-<script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
-<script>window.INITIAL_HASHTAGS = <?= json_encode($blog['hashtags'] ?? '') ?>;</script>
+<dialog class="insight-crop-dialog" id="insightCropDialog" aria-labelledby="insightCropTitle">
+    <h2 id="insightCropTitle">Crop image</h2>
+    <p>Drag a rectangle over the part you want to keep, or enter crop percentages below.</p>
+    <canvas id="insightCropCanvas" aria-hidden="true" hidden></canvas>
+    <div class="insight-crop-fields">
+        <label>Left (%) <input class="form-control" type="number" data-crop="x" min="0" max="99" value="0"></label>
+        <label>Top (%) <input class="form-control" type="number" data-crop="y" min="0" max="99" value="0"></label>
+        <label>Width (%) <input class="form-control" type="number" data-crop="width" min="1" max="100" value="100"></label>
+        <label>Height (%) <input class="form-control" type="number" data-crop="height" min="1" max="100" value="100"></label>
+    </div>
+    <p id="insightCropStatus" role="status"></p>
+    <form method="dialog" class="insight-crop-actions">
+        <button class="btn btn-secondary" value="cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="insightApplyCrop" disabled>Apply crop</button>
+    </form>
+</dialog>
+
+<script>window.INITIAL_HASHTAGS = <?= json_encode($blog['hashtags'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="<?= SITE_URL ?>/assets/js/admin-insight-edit.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin-insight-edit.js') ?>"></script>
 <?php include __DIR__ . '/layout_bottom.php'; ?>
