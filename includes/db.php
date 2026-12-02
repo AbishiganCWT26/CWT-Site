@@ -6,7 +6,7 @@
 
 require_once __DIR__ . '/error-handlers.php';
 define('DB_HOST', 'localhost');
-define('DB_NAME', 'cwt_site_1');
+define('DB_NAME', 'cwt_site_1_restored_20261126');
 define('DB_USER', 'root');
 define('DB_PASS', '');
 define('DB_CHARSET', 'utf8mb4');

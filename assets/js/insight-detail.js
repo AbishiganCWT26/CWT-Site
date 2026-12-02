@@ -4,6 +4,17 @@
  * No frameworks, no bundlers, no new external dependencies.
  */
 document.addEventListener('DOMContentLoaded', function () {
+    const cover = document.querySelector('.ind-dev-cover img');
+    if (cover) {
+        const useFallback = () => {
+            cover.removeEventListener('error', useFallback);
+            cover.addEventListener('error', () => cover.closest('figure').remove(), { once: true });
+            cover.src = cover.dataset.fallbackSrc;
+        };
+        cover.addEventListener('error', useFallback);
+        if (cover.complete && cover.naturalWidth === 0) useFallback();
+    }
+
 
     /* ─── Navbar scroll state ───────────────────────────────────────────────── */
     var navbar = document.querySelector('.cwt-navbar, .navbar');

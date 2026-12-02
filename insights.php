@@ -171,8 +171,29 @@ $pageTitle = 'Tech Insights — Creative Web Technologies';
 
 
 
+<section id="community-articles" class="ins-section ins-dev" aria-labelledby="ins-dev-heading" data-dev-feed
+         data-endpoint="./dev-insights.php?v=3">
+    <div class="ins-container">
+        <div class="ins-sec-head">
+            <h2 class="ins-sec-title" id="ins-dev-heading">From Around the Web</h2>
+            <p class="ins-sec-sub">AI and cybersecurity articles from DEV Community.</p>
+        </div>
+        <div class="ins-dev-controls" data-dev-controls hidden>
+            <label for="ins-dev-search">Search community articles</label>
+            <input type="search" id="ins-dev-search" placeholder="Search by topic, title, or author" aria-controls="ins-dev-results">
+        </div>
+        <p class="ins-dev-status" data-dev-status role="status">Loading community articles…</p>
+        <div class="ins-grid" id="ins-dev-results"></div>
+        <div class="ins-dev-actions">
+            <button class="ins-dev-more" type="button" data-dev-more aria-controls="ins-dev-results" hidden>Show more</button>
+            <button class="ins-dev-more" type="button" data-dev-retry hidden>Try again</button>
+        </div>
+        <noscript>Browse <a href="https://dev.to/t/ai">AI</a> and <a href="https://dev.to/t/cybersecurity">cybersecurity</a> articles on DEV Community.</noscript>
+    </div>
+</section>
 </main>
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
 <script src="<?= SITE_URL ?>/assets/js/insights.js?v=<?= filemtime(__DIR__ . '/assets/js/insights.js') ?>"></script>
+<script src="<?= SITE_URL ?>/assets/js/dev-insights.js?v=<?= filemtime(__DIR__ . '/assets/js/dev-insights.js') ?>" defer></script>
 </body>
 </html>
